@@ -1,36 +1,28 @@
-import { requireAuth } from "@clerk/express";
-import User from "../models/User.js";
+import { getAuth } from "@clerk/express";
+import { ensureDbUser } from "../lib/userSync.js";
 
-export const protectRoute = [
-  requireAuth(),
-  async (req, res, next) => {
-    try {
-      const clerkId = req.auth?.userId;
+export const protectRoute = async (req, res, next) => {
+  try {
+    const { userId: clerkId } = getAuth(req);
 
-      console.log("ProtectRoute - Clerk ID:", clerkId);
-      
-      if (!clerkId) {
-        console.log("ProtectRoute - No Clerk ID found");
-        return res.status(401).json({ message: "Unauthorized - invalid token" });
-      }
-
-      // find user in db by clerk ID
-      const user = await User.findOne({ clerkId });
-
-      if (!user) {
-        console.log("ProtectRoute - User not found in DB for Clerk ID:", clerkId);
-        return res.status(404).json({ message: "User not found" });
-      }
-
-      console.log("ProtectRoute - User found:", user.email);
-      
-      // attach user to req
-      req.user = user;
-
-      next();
-    } catch (error) {
-      console.error("Error in protectRoute middleware", error);
-      res.status(500).json({ message: "Internal Server Error" });
+    if (!clerkId) {
+      return res
+        .status(401)
+        .json({ message: "Unauthorized - invalid or missing token" });
     }
-  },
-];
+
+    const user = await ensureDbUser(clerkId);
+    req.user = user;
+
+    return next();
+  } catch (error) {
+    const statusCode = Number.isInteger(error?.status) ? error.status : 500;
+    console.error("Error in protectRoute middleware:", {
+      statusCode,
+      message: error?.message,
+    });
+    return res.status(statusCode).json({
+      message: statusCode === 409 ? error.message : "Internal Server Error",
+    });
+  }
+};

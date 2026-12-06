@@ -67,7 +67,7 @@ function DashboardPage() {
   const totalSessionCount = recentSessions.length;
 
   const isUserInSession = (session) => {
-    if (!user.id) return false;
+    if (!user?.id) return false;
     return session.host?.clerkId === user.id || session.participant?.clerkId === user.id;
   };
 

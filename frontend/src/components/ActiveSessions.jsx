@@ -34,20 +34,31 @@ function ActiveSessions({ sessions, isLoading, isUserInSession, onRefresh, lastU
     }
   };
 
+  // Format time for display
+  const formatTimeSince = (timestamp) => {
+    if (!timestamp) return "just now";
+
+    const now = new Date();
+    const lastUpdate = new Date(timestamp);
+    const diffInSeconds = Math.floor((now - lastUpdate) / 1000);
+
+    if (diffInSeconds < 5) return "just now";
+    if (diffInSeconds < 60) return `${diffInSeconds} seconds ago`;
+    if (diffInSeconds < 120) return "1 minute ago";
+    if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`;
+    if (diffInSeconds < 7200) return "1 hour ago";
+    return formatDistanceToNow(lastUpdate, { addSuffix: true });
+  };
+
   // Update time since last update every 10 seconds
   useEffect(() => {
     const updateTimeSince = () => {
-      if (lastUpdated) {
-        const timeAgo = formatDistanceToNow(new Date(lastUpdated), { addSuffix: true });
-        setTimeSinceUpdate(timeAgo);
-      } else {
-        setTimeSinceUpdate("just now");
-      }
+      setTimeSinceUpdate(formatTimeSince(lastUpdated));
     };
-    
+
     updateTimeSince(); // Initial call
     const interval = setInterval(updateTimeSince, 10000); // Update every 10 seconds
-    
+
     return () => clearInterval(interval);
   }, [lastUpdated]);
 
@@ -63,22 +74,6 @@ function ActiveSessions({ sessions, isLoading, isUserInSession, onRefresh, lastU
 
     return () => clearInterval(autoRefreshInterval);
   }, [autoRefreshEnabled, isLoading, onRefresh]);
-
-  // Format time for display
-  const getFormattedTime = () => {
-    if (!lastUpdated) return "just now";
-    
-    const now = new Date();
-    const lastUpdate = new Date(lastUpdated);
-    const diffInSeconds = Math.floor((now - lastUpdate) / 1000);
-    
-    if (diffInSeconds < 5) return "just now";
-    if (diffInSeconds < 60) return `${diffInSeconds} seconds ago`;
-    if (diffInSeconds < 120) return "1 minute ago";
-    if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`;
-    if (diffInSeconds < 7200) return "1 hour ago";
-    return formatDistanceToNow(lastUpdate, { addSuffix: true });
-  };
 
   return (
     <div className="card bg-base-100/80 backdrop-blur-sm border border-white/10 shadow-xl hover:shadow-2xl transition-all duration-300">
@@ -162,11 +157,13 @@ function ActiveSessions({ sessions, isLoading, isUserInSession, onRefresh, lastU
                           </h3>
                           <span
                             className={`badge badge-sm font-semibold ${getDifficultyBadgeClass(
-                              session.difficulty
+                              session?.difficulty
                             )}`}
                           >
-                            {session.difficulty.slice(0, 1).toUpperCase() +
-                              session.difficulty.slice(1)}
+                            {session?.difficulty
+                              ? session.difficulty.charAt(0).toUpperCase() +
+                                session.difficulty.slice(1)
+                              : "Easy"}
                           </span>
                         </div>
 
@@ -189,7 +186,7 @@ function ActiveSessions({ sessions, isLoading, isUserInSession, onRefresh, lastU
                             <div className="p-1 bg-accent/10 rounded">
                               <TrendingUpIcon className="size-3" />
                             </div>
-                            <span>• {session.difficulty.toLowerCase()} level</span>
+                            <span>• {(session?.difficulty || "easy").toLowerCase()} level</span>
                           </div>
                         </div>
                       </div>
@@ -242,7 +239,7 @@ function ActiveSessions({ sessions, isLoading, isUserInSession, onRefresh, lastU
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-sm text-base-content/60">
             <div className="flex items-center gap-2">
               <ClockIcon className="size-4" />
-              <span>Updated {getFormattedTime()}</span>
+              <span>Updated {timeSinceUpdate}</span>
             </div>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">

@@ -1,4 +1,5 @@
 import express from "express";
+import { ENV } from "../lib/env.js";
 import { protectRoute } from "../middleware/protectRoute.js";
 import {
   createSession,
@@ -11,14 +12,15 @@ import {
 
 const router = express.Router();
 
-// PUBLIC TEST ROUTE
-router.get("/test-public", (req, res) => {
-  console.log("Test public route hit");
-  res.status(200).json({ 
-    message: "Public route works",
-    timestamp: new Date().toISOString()
+// PUBLIC TEST ROUTE (dev-only)
+if (ENV.NODE_ENV !== "production") {
+  router.get("/test-public", (req, res) => {
+    res.status(200).json({
+      message: "Public route works",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
+}
 
 // Protected routes
 router.post("/", protectRoute, createSession);
