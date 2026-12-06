@@ -1,5 +1,5 @@
 import { useUser } from "@clerk/clerk-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useEndSession, useJoinSession, useSessionById } from "../hooks/useSessions";
 import { PROBLEMS } from "../data/problems";
@@ -7,7 +7,7 @@ import { executeCode } from "../lib/piston";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyBadgeClass } from "../lib/utils";
-import { Loader2Icon, LogOutIcon, PhoneOffIcon } from "lucide-react";
+import { Loader2Icon, LogOutIcon, PhoneOffIcon, UsersIcon } from "lucide-react";
 import CodeEditorPanel from "../components/CodeEditorPanel";
 import OutputPanel from "../components/OutputPanel";
 
@@ -21,15 +21,28 @@ function SessionPage() {
   const { user } = useUser();
   const [output, setOutput] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
+  const hasAttemptedJoinRef = useRef(false);
 
-  const { data: sessionData, isLoading: loadingSession, refetch } = useSessionById(id);
+  const {
+    data: sessionData,
+    isLoading: loadingSession,
+    isError: sessionError,
+    error: sessionQueryError,
+    refetch,
+  } = useSessionById(id);
 
   const joinSessionMutation = useJoinSession();
   const endSessionMutation = useEndSession();
+  const {
+    mutate: joinSession,
+    isPending: isJoiningSession,
+    isError: joinSessionError,
+  } = joinSessionMutation;
 
   const session = sessionData?.session;
-  const isHost = session?.host?.clerkId === user?.id;
-  const isParticipant = session?.participant?.clerkId === user?.id;
+  const isHost = Boolean(user?.id && session?.host?.clerkId === user.id);
+  const isParticipant = Boolean(user?.id && session?.participant?.clerkId === user.id);
+  const isSessionFull = Boolean(session?.participant && !isHost && !isParticipant);
 
   const { call, channel, chatClient, isInitializingCall, streamClient } = useStreamClient(
     session,
@@ -46,15 +59,32 @@ function SessionPage() {
   const [selectedLanguage, setSelectedLanguage] = useState("javascript");
   const [code, setCode] = useState(problemData?.starterCode?.[selectedLanguage] || "");
 
+  useEffect(() => {
+    hasAttemptedJoinRef.current = false;
+  }, [id]);
+
   // auto-join session if user is not already a participant and not the host
   useEffect(() => {
     if (!session || !user || loadingSession) return;
+    if (session.status === "completed") return;
     if (isHost || isParticipant) return;
+    if (session.participant) return;
+    if (hasAttemptedJoinRef.current || isJoiningSession || joinSessionError) return;
 
-    joinSessionMutation.mutate(id, { onSuccess: refetch });
-
-    // remove the joinSessionMutation, refetch from dependencies to avoid infinite loop
-  }, [session, user, loadingSession, isHost, isParticipant, id]);
+    hasAttemptedJoinRef.current = true;
+    joinSession(id, { onSuccess: () => refetch() });
+  }, [
+    session,
+    user,
+    loadingSession,
+    isHost,
+    isParticipant,
+    id,
+    joinSession,
+    isJoiningSession,
+    joinSessionError,
+    refetch,
+  ]);
 
   // redirect the "participant" when session ends
   useEffect(() => {
@@ -95,6 +125,52 @@ function SessionPage() {
     }
   };
 
+  if (loadingSession) {
+    return (
+      <div className="h-screen bg-base-100 flex flex-col">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <Loader2Icon className="w-12 h-12 mx-auto animate-spin text-primary mb-4" />
+            <p className="text-lg text-base-content/70">Loading session...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionError || !session) {
+    const errorMessage =
+      sessionQueryError?.response?.data?.message ||
+      "This session could not be found or is no longer available.";
+
+    return (
+      <div className="h-screen bg-base-100 flex flex-col">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center p-4">
+          <div className="card bg-base-200 shadow-xl max-w-md w-full border border-base-300">
+            <div className="card-body items-center text-center">
+              <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center mb-3">
+                <PhoneOffIcon className="w-8 h-8 text-error" />
+              </div>
+              <h2 className="card-title text-2xl">Session Unavailable</h2>
+              <p className="text-base-content/70">{errorMessage}</p>
+              <div className="card-actions mt-4">
+                <button className="btn btn-primary" onClick={() => navigate("/dashboard")}>
+                  Back to Dashboard
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const formattedDifficulty = session?.difficulty
+    ? session.difficulty.charAt(0).toUpperCase() + session.difficulty.slice(1)
+    : "Easy";
+
   return (
     <div className="h-screen bg-base-100 flex flex-col">
       <Navbar />
@@ -129,8 +205,7 @@ function SessionPage() {
                             session?.difficulty
                           )}`}
                         >
-                          {session?.difficulty.slice(0, 1).toUpperCase() +
-                            session?.difficulty.slice(1) || "Easy"}
+                          {formattedDifficulty}
                         </span>
                         {isHost && session?.status === "active" && (
                           <button
@@ -257,11 +332,32 @@ function SessionPage() {
           {/* RIGHT PANEL - VIDEO CALLS & CHAT */}
           <Panel defaultSize={50} minSize={30}>
             <div className="h-full bg-base-200 p-4 overflow-auto">
-              {isInitializingCall ? (
+              {isSessionFull ? (
+                <div className="h-full flex items-center justify-center">
+                  <div className="card bg-base-100 shadow-xl max-w-md">
+                    <div className="card-body items-center text-center">
+                      <div className="w-24 h-24 bg-warning/10 rounded-full flex items-center justify-center mb-4">
+                        <UsersIcon className="w-12 h-12 text-warning" />
+                      </div>
+                      <h2 className="card-title text-2xl">Session is full</h2>
+                      <p className="text-base-content/70">
+                        This 1-on-1 coding session already has two participants.
+                      </p>
+                      <div className="card-actions mt-4">
+                        <button className="btn btn-primary" onClick={() => navigate("/dashboard")}>
+                          Back to Dashboard
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : isInitializingCall || isJoiningSession ? (
                 <div className="h-full flex items-center justify-center">
                   <div className="text-center">
                     <Loader2Icon className="w-12 h-12 mx-auto animate-spin text-primary mb-4" />
-                    <p className="text-lg">Connecting to video call...</p>
+                    <p className="text-lg">
+                      {isJoiningSession ? "Joining session..." : "Connecting to video call..."}
+                    </p>
                   </div>
                 </div>
               ) : !streamClient || !call ? (

@@ -27,9 +27,9 @@
 
 ### 🔧 Developer Experience
 - **Monorepo Structure** - Unified development setup
-- **Modern Stack** - React 18, Vite, Tailwind CSS, Express, MongoDB
+- **Modern Stack** - React 19, Vite, Tailwind CSS v4, Express 5, MongoDB, Clerk, Stream
 - **Responsive Design** - Works on desktop and tablet
-- **Real-time Updates** - WebSocket-based synchronization
+- **Real-time Video & Chat** - Stream Video SDK & Stream Chat synchronization
 
 ## 🏗️ Architecture
 
@@ -58,18 +58,19 @@ Talent-Quotient-V-2/
 
 | Category | Technology |
 |----------|------------|
-| **Frontend** | React 18, Vite, Tailwind CSS, Axios, React Router |
-| **Backend** | Node.js, Express.js, MongoDB, Mongoose, JWT |
-| **Real-time** | Socket.IO, Stream Video SDK, WebRTC |
-| **Code Execution** | Piston API (Supports 8+ languages) |
-| **Deployment** | Docker, Nginx (optional) |
+| **Frontend** | React 19, Vite, Tailwind CSS, Axios, React Router, TanStack Query |
+| **Backend** | Node.js, Express 5, MongoDB, Mongoose, Clerk (`@clerk/express`), Inngest |
+| **Real-time** | Stream Video SDK, Stream Chat, WebRTC |
+| **Code Execution** | Piston API (Supports multiple languages) |
+| **Deployment** | Split-origin (Vercel SPA + Node host) or monolithic single-origin |
 
 ## 📦 Prerequisites
 
 - **Node.js** (v18 or higher)
 - **MongoDB** (Local or Atlas)
-- **npm** or **yarn**
-- **Stream.io Account** (for video calls)
+- **npm**
+- **Clerk Account** (for authentication)
+- **Stream.io Account** (for video calls and chat)
 
 ## ⚡ Quick Start
 
@@ -81,10 +82,10 @@ cd Talent-Quotient-V-2
 
 ### 2. Install Dependencies
 ```bash
-# Install root dependencies (concurrently for monorepo)
+# Install root dependencies
 npm install
 
-# Or install separately
+# Install backend and frontend dependencies
 cd backend && npm install
 cd ../frontend && npm install
 ```
@@ -93,27 +94,52 @@ cd ../frontend && npm install
 
 **Backend Environment** (`backend/.env`):
 ```env
-PORT=5000
-MONGODB_URI=mongodb://localhost:27017/talent-quotient
-JWT_SECRET=your-super-secret-jwt-key-change-this
+PORT=3000
+NODE_ENV=development
+SERVE_FRONTEND=false
+DB_URL=mongodb://localhost:27017/talent-quotient
+CLIENT_URL=http://localhost:5173
+CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_publishable_key
+CLERK_SECRET_KEY=sk_test_your_clerk_secret_key
 STREAM_API_KEY=your-stream-api-key
 STREAM_API_SECRET=your-stream-api-secret
-CLIENT_URL=http://localhost:5173
-NODE_ENV=development
+# Optional in local dev (needed in production if serving /api/inngest webhooks)
+INNGEST_EVENT_KEY=your-inngest-event-key
+INNGEST_SIGNING_KEY=your-inngest-signing-key
 ```
 
 **Frontend Environment** (`frontend/.env`):
 ```env
-VITE_API_URL=http://localhost:5000
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_publishable_key
+VITE_API_URL=http://localhost:3000/api
 VITE_STREAM_API_KEY=your-stream-api-key
-VITE_APP_NAME=Talent Quotient V2
 ```
 
-### 4. Get Stream.io Credentials
-1. Sign up at [Stream.io](https://getstream.io/)
-2. Create a new application
-3. Copy your API Key and Secret
-4. Add them to both `.env` files
+> **Important:**
+> - The backend reads `DB_URL` (not `MONGODB_URI`).
+> - `VITE_API_URL` **must end with `/api`** (e.g., `http://localhost:3000/api` or `https://api.example.com/api`).
+> - Do **not** set `NODE_ENV=production` inside `frontend/.env`; Vite manages `import.meta.env.MODE` automatically.
+
+#### Environment Variable Matrix
+
+| Platform | Variable | Required | Format & Notes |
+|----------|----------|----------|----------------|
+| **Frontend (Vercel)** | `VITE_CLERK_PUBLISHABLE_KEY` | Yes | `pk_test_...` / `pk_live_...` (must match backend Clerk app) |
+| **Frontend (Vercel)** | `VITE_API_URL` | Yes | `https://<backend-host>/api` (or `/api` proxy) — **must end in `/api`** |
+| **Frontend (Vercel)** | `VITE_STREAM_API_KEY` | Yes | Stream public API key (must match backend `STREAM_API_KEY`) |
+| **Backend (Node Host)** | `DB_URL` | Yes | MongoDB connection URI (`mongodb+srv://...`) |
+| **Backend (Node Host)** | `CLERK_PUBLISHABLE_KEY` | Yes | `pk_test_...` / `pk_live_...` |
+| **Backend (Node Host)** | `CLERK_SECRET_KEY` | Yes | `sk_test_...` / `sk_live_...` |
+| **Backend (Node Host)** | `STREAM_API_KEY` | Yes | Stream API key |
+| **Backend (Node Host)** | `STREAM_API_SECRET` | Yes | Stream API secret |
+| **Backend (Node Host)** | `CLIENT_URL` | Yes (prod) | Comma-separated frontend origin(s), e.g., `https://your-app.vercel.app` |
+| **Backend (Node Host)** | `SERVE_FRONTEND` | Optional | `false` (default) for split-origin; `true` only if backend serves `frontend/dist` |
+| **Backend (Node Host)** | `NODE_ENV` | Yes (prod) | `production` on backend host |
+| **Backend (Node Host)** | `INNGEST_EVENT_KEY` / `INNGEST_SIGNING_KEY` | Optional | Required in prod only if serving `/api/inngest` |
+
+### 4. Get Clerk & Stream.io Credentials
+1. Create an application in [Clerk](https://clerk.com/) and copy `CLERK_PUBLISHABLE_KEY` (`VITE_CLERK_PUBLISHABLE_KEY`) and `CLERK_SECRET_KEY`.
+2. Sign up at [Stream.io](https://getstream.io/), create an app, and copy your API Key (`STREAM_API_KEY` / `VITE_STREAM_API_KEY`) and Secret (`STREAM_API_SECRET`).
 
 ### 5. Start MongoDB
 ```bash
@@ -126,13 +152,6 @@ docker run -d -p 27017:27017 --name mongodb mongo:latest
 
 ### 6. Run the Application
 
-**Option A: Using Monorepo Script (Recommended)**
-```bash
-# From root directory
-npm run dev
-```
-
-**Option B: Run Separately**
 ```bash
 # Terminal 1 - Backend
 cd backend
@@ -145,8 +164,8 @@ npm run dev
 
 ### 7. Access the Application
 - 🌐 **Frontend**: [http://localhost:5173](http://localhost:5173)
-- ⚙️ **Backend API**: [http://localhost:5000](http://localhost:5000)
-- 📚 **API Docs**: [http://localhost:5000/api-docs](http://localhost:5000/api-docs)
+- ⚙️ **Backend API**: [http://localhost:3000/api](http://localhost:3000/api)
+- ❤️ **Health Check**: [http://localhost:3000/api/health](http://localhost:3000/api/health)
 
 ## 🐳 Docker Deployment
 
@@ -166,10 +185,15 @@ services:
   backend:
     build: ./backend
     ports:
-      - "5000:5000"
+      - "3000:3000"
     environment:
-      - MONGODB_URI=mongodb://mongodb:27017/talent-quotient
-      - JWT_SECRET=${JWT_SECRET}
+      - PORT=3000
+      - NODE_ENV=production
+      - SERVE_FRONTEND=false
+      - DB_URL=mongodb://mongodb:27017/talent-quotient
+      - CLIENT_URL=http://localhost:5173
+      - CLERK_PUBLISHABLE_KEY=${CLERK_PUBLISHABLE_KEY}
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
       - STREAM_API_KEY=${STREAM_API_KEY}
       - STREAM_API_SECRET=${STREAM_API_SECRET}
     depends_on:
@@ -178,10 +202,11 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "3000:80"
+      - "5173:80"
     environment:
-      - VITE_API_URL=http://localhost:5000
-      - VITE_STREAM_API_KEY=${STREAM_API_KEY}
+      - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY}
+      - VITE_API_URL=http://localhost:3000/api
+      - VITE_STREAM_API_KEY=${VITE_STREAM_API_KEY}
     depends_on:
       - backend
 
@@ -199,28 +224,25 @@ docker-compose logs -f
 
 ## 📚 API Documentation
 
-### Authentication Endpoints
+### Health & Webhooks
 ```http
-POST /api/auth/register
-POST /api/auth/login
-GET  /api/auth/me
+GET  /api/health
+POST /api/inngest
 ```
 
-### Session Endpoints
+### Session Endpoints (Clerk Bearer Auth Required)
 ```http
-POST   /api/sessions/create
-GET    /api/sessions
-GET    /api/sessions/:id
-PUT    /api/sessions/:id
-DELETE /api/sessions/:id
-POST   /api/sessions/:id/join
+POST /api/sessions
+GET  /api/sessions/active
+GET  /api/sessions/my-recent
+GET  /api/sessions/:id
+POST /api/sessions/:id/join
+POST /api/sessions/:id/end
 ```
 
-### Chat Endpoints
+### Chat Endpoints (Clerk Bearer Auth Required)
 ```http
-POST   /api/chat/message
-GET    /api/chat/:sessionId
-DELETE /api/chat/:messageId
+GET  /api/chat/token
 ```
 
 ## 🎯 Usage Guide
@@ -332,38 +354,23 @@ cd frontend && npm run dev
 ## 🔒 Security
 
 ### Implemented Measures
-- JWT-based authentication
-- HTTPS enforcement (in production)
-- Input validation and sanitization
-- Rate limiting on API endpoints
-- Secure WebSocket connections
-- Environment variable protection
-
-### Security Headers
-- Content Security Policy (CSP)
-- XSS Protection
-- HSTS (HTTP Strict Transport Security)
-- CORS configuration
+- Clerk authentication (`@clerk/clerk-react` + `@clerk/express`) with Bearer token verification
+- Strict CORS origin allowlist (`CLIENT_URL`)
+- Input validation and atomic session state transitions
+- Environment variable validation at startup
 
 ## 📈 Monitoring
 
-### Health Check Endpoints
+### Health Check Endpoint
 ```http
-GET /api/health          # API health
-GET /api/health/db       # Database health
-GET /api/health/stream   # Stream service health
-```
-
-### Logging
-```javascript
-// Backend logging with Winston
-logger.info('User joined session', { userId, sessionId });
-logger.error('Database connection failed', { error });
+GET /api/health          # API & MongoDB readiness (200 connected / 503 degraded)
 ```
 
 ## 🌐 Deployment
 
 ### Vercel (Frontend)
+`frontend/vercel.json` configures SPA rewrites so direct links and refreshes on `/session/:id` resolve to `/index.html`.
+
 ```bash
 # Install Vercel CLI
 npm i -g vercel
@@ -373,6 +380,13 @@ cd frontend
 vercel --prod
 ```
 
+Set these environment variables in Vercel:
+```env
+VITE_CLERK_PUBLISHABLE_KEY=pk_live_or_test_...
+VITE_API_URL=https://your-backend-domain.com/api
+VITE_STREAM_API_KEY=your-stream-api-key
+```
+
 ### Railway/Render (Backend)
 ```bash
 # Connect your GitHub repository
@@ -380,13 +394,18 @@ vercel --prod
 # Deploy automatically on push
 ```
 
-### Environment Variables for Production
+### Environment Variables for Production (Backend)
 ```env
 # Production .env example
-MONGODB_URI=your-mongodb-atlas-uri
-JWT_SECRET=strong-random-secret-here
-CLIENT_URL=https://your-frontend-domain.com
+PORT=3000
 NODE_ENV=production
+SERVE_FRONTEND=false
+DB_URL=your-mongodb-atlas-uri
+CLIENT_URL=https://your-frontend-domain.vercel.app
+CLERK_PUBLISHABLE_KEY=pk_live_or_test_...
+CLERK_SECRET_KEY=sk_live_or_test_...
+STREAM_API_KEY=your-stream-api-key
+STREAM_API_SECRET=your-stream-api-secret
 ```
 
 ## 📱 Mobile Responsiveness

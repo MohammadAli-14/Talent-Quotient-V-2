@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "check": "node scripts/check.mjs",
     "build": "npm install --prefix backend && npm install --production=false --prefix frontend && npm run build --prefix frontend",
     "start": "npm run start --prefix backend"
   },

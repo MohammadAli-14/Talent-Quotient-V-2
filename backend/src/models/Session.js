@@ -29,11 +29,14 @@ const sessionSchema = new mongoose.Schema(
     // stream video call ID
     callId: {
       type: String,
-      default: "",
+      unique: true,
+      sparse: true,
     },
   },
   { timestamps: true }
 );
+
+sessionSchema.index({ status: 1, createdAt: -1 });
 
 const Session = mongoose.model("Session", sessionSchema);
 

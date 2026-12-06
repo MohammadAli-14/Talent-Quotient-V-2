@@ -1,4 +1,5 @@
-import { useUser } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/clerk-react";
+import { useLayoutEffect, useRef } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import HomePage from "./pages/HomePage";
 
@@ -8,16 +9,32 @@ import ProblemPage from "./pages/ProblemPage";
 import ProblemsPage from "./pages/ProblemsPage";
 import SessionPage from "./pages/SessionPage";
 import SessionsHistoryPage from "./components/SessionsHistoryPage";
+import { setAuthTokenGetter } from "./lib/axios";
+
+function AxiosAuthBridge() {
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  setAuthTokenGetter(() => getTokenRef.current?.());
+
+  useLayoutEffect(() => {
+    setAuthTokenGetter(() => getTokenRef.current?.());
+  }, []);
+
+  return null;
+}
 
 function App() {
-  const { isSignedIn, isLoaded } = useUser();
+  const { isSignedIn, isLoaded } = useAuth();
 
   // this will get rid of the flickering effect
   if (!isLoaded) return null;
 
   return (
     <>
-     <Routes>
+      <AxiosAuthBridge />
+      <Routes>
   <Route path="/" element={!isSignedIn ? <HomePage /> : <Navigate to={"/dashboard"} />} />
   <Route path="/dashboard" element={isSignedIn ? <DashboardPage /> : <Navigate to={"/"} />} />
   <Route path="/problems" element={isSignedIn ? <ProblemsPage /> : <Navigate to={"/"} />} />
