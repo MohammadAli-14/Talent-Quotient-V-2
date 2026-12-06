@@ -17,6 +17,11 @@ export const ENV = {
   STREAM_API_SECRET: process.env.STREAM_API_SECRET,
   CLERK_PUBLISHABLE_KEY: process.env.CLERK_PUBLISHABLE_KEY,
   CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
+  JUDGE0_API_KEY: process.env.JUDGE0_API_KEY,
+  JUDGE0_API_URL:
+    process.env.JUDGE0_API_URL || "https://api.onlinecompiler.io/api/judge0",
+  JUDGE0_API_HOST:
+    process.env.JUDGE0_API_HOST || "judge0-ce.p.rapidapi.com",
 };
 
 /**
@@ -103,6 +108,12 @@ export function validateEnv(config = ENV) {
   if (!config.INNGEST_EVENT_KEY || !config.INNGEST_SIGNING_KEY) {
     console.warn(
       "⚠️ INNGEST_EVENT_KEY or INNGEST_SIGNING_KEY is not set; JIT auth provisioning remains active, but Inngest Cloud webhooks may not authenticate."
+    );
+  }
+
+  if (!config.JUDGE0_API_KEY) {
+    console.warn(
+      "⚠️ JUDGE0_API_KEY is not set; /api/execute will return 503 for remote languages until configured."
     );
   }
 }
