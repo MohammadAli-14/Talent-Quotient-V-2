@@ -13,6 +13,7 @@ import { inngest, functions } from "./lib/inngest.js";
 
 import chatRoutes from "./routes/chatRoutes.js";
 import sessionRoute from "./routes/sessionRoute.js";
+import executeRoutes from "./routes/executeRoutes.js";
 
 validateEnv();
 
@@ -71,7 +72,7 @@ app.get("/api/health", (req, res) => {
     db: isDbConnected ? "connected" : "disconnected",
     timestamp: new Date().toISOString(),
     environment: ENV.NODE_ENV,
-    routes: ["/api/chat", "/api/sessions", "/api/inngest"],
+    routes: ["/api/chat", "/api/sessions", "/api/execute", "/api/inngest"],
   });
 });
 
@@ -94,6 +95,7 @@ app.use(clerkMiddleware());
 // Protected API routes
 app.use("/api/chat", chatRoutes);
 app.use("/api/sessions", sessionRoute);
+app.use("/api/execute", executeRoutes);
 
 // API JSON 404 handler
 app.use("/api", (req, res) => {
